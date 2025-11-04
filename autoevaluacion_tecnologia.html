@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autoevaluación de Tecnología Cuarto Periodo</title>
+    <!-- Chosen Palette: Warm Neutrals (Slate + Indigo) -->
+    <!-- Application Structure Plan: Diseño de dashboard responsivo de dos columnas (lg:grid-cols-3). Columna principal (lg:col-span-2) contiene el cuestionario completo con 5 categorías. Columna secundaria (lg:col-span-1) es el panel de "Resultados" fijo con el campo de nombre. La escala de calificación ha sido modificada a incrementos de 0.5 (1.0, 1.5, 2.0, ..., 5.0). La interacción clave es la misma: cualquier respuesta actualiza el promedio general y el gráfico de radar (5 ejes) A MEDIDA QUE SE RESPONDE, mostrando el "promedio en progreso". La validación obligatoria se mantiene solo para la descarga. -->
+    <!-- Visualization & Content Choices: 
+        1. Report Info: 15 ítems de cuestionario en 5 categorías, calificados de 1.0 a 5.0 en pasos de 0.5. Goal: Permitir la entrada del usuario con mayor granularidad. Viz/Method: Formulario HTML con 9 botones de radio por ítem. Interaction: 'onchange' en cada radio llama a la función global calculateResults(). 
+        2. Report Info: Nombre completo. Goal: Capturar la identificación del estudiante. Viz/Method: Input de texto simple. 
+        3. Report Info: "Nota Final" (promedio). Goal: Mostrar el promedio general calculado EN VIVO. Viz/Method: Stat card con <span> (id="nota-final"). Interaction: calculateResults() actualiza el textContent con el promedio de los ítems respondidos. 
+        4. Report Info: 5 categorías distintas. Goal: Visualizar el desempeño comparativo entre 5 áreas. Viz/Method: Gráfico de Radar de Chart.js (Canvas) con 5 ejes escalados de 0 a 5. Interaction: calculateResults() calcula el promedio de cada categoría y actualiza el gráfico en tiempo real. 
+        5. Report Info: Progreso del llenado (15 ítems). Goal: Mostrar al usuario cuánto le falta. Viz/Method: Barra de progreso y contador de texto. Interaction: calculateResults() cuenta y actualiza.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 320px;
+            max-height: 400px;
+        }
+        @media (min-width: 640px) {
+            .chart-container {
+                height: 384px;
+            }
+        }
+        input[type="radio"]:checked + span {
+            background-color: #4338ca;
+            color: white;
+            font-weight: 600;
+            border-color: #4338ca;
+        }
+        input[type="radio"]:focus + span {
+            box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.3);
+            outline: none;
+        }
+        .rating-button-05 {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem; /* Smaller font for tighter fit */
+            line-height: 1;
+        }
+        .rating-label-05 {
+            flex: 0 0 auto; /* Prevent stretching */
+        }
+        /* Override default button styles for 0.5 step */
+        .rating-label-05 input[type="radio"]:checked + span {
+            background-color: #4338ca;
+            color: white;
+            font-weight: 600;
+            border-color: #4338ca;
+        }
+        /* Estilo para el mensaje de error */
+        #error-message {
+            display: none;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-radius: 0.5rem;
+            background-color: #fef2f2;
+            color: #ef4444;
+            border: 1px solid #fecaca;
+        }
+        /* Clase para el contenedor de resultados a capturar */
+        .capturable-container {
+            background-color: white; /* Asegurar fondo blanco para la captura */
+            padding: 1rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <!-- CDN de html2canvas para la descarga de imagen -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <header class="bg-white shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <h1 class="text-2xl md:text-3xl font-bold text-indigo-700">Autoevaluación de Tecnología Cuarto Periodo</h1>
+            <p class="text-slate-600 mt-1">Institución Educativa Josefina Muñoz González - Cuarto Periodo 2025</p>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h2 class="text-xl font-semibold mb-3 text-indigo-800">Cuestionario de Autoevaluación</h2>
+                    <p class="text-slate-600">
+                        Apreciado estudiante, valora tu desempeño en una escala de **1.0 a 5.0 con incrementos de 0.5**.
+                        <strong class="text-red-600">Es obligatorio responder todos los 15 ítems para la descarga final.</strong>
+                        Tus resultados y perfil de fortalezas se calculan automáticamente a medida que respondes.
+                    </p>
+                </div>
+
+                <!-- Función genérica para generar los botones de radio de 0.5 en 0.5 -->
+                <script>
+                    function generateRatingButtons(name) {
+                        let html = '';
+                        for (let i = 10; i <= 50; i += 5) {
+                            const value = (i / 10).toFixed(1);
+                            // Se agrega el atributo required, aunque la validación principal es con JS al final
+                            html += `
+                                <label class="rating-label-05">
+                                    <input type="radio" name="${name}" value="${value}" class="sr-only" onchange="calculateResults()">
+                                    <span class="rating-button-05 flex items-center justify-center rounded-lg border border-slate-300 text-slate-600 cursor-pointer transition-all duration-200 hover:bg-indigo-100 hover:border-indigo-300">${value}</span>
+                                </label>
+                            `;
+                        }
+                        return `<div class="flex flex-wrap justify-center gap-1 pt-3">${html}</div>`;
+                    }
+                </script>
+
+                <!-- CATEGORÍA 1: COMPETENCIAS CIUDADANAS -->
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-700 mb-4 border-b pb-2">1. Competencias Ciudadanas</h3>
+                    <div class="space-y-5" id="cat-competencias">
+                        <div class="question-item">
+                            <p class="font-medium text-slate-700">1. Respeto: Respeto a docentes y compañeros en la interacción y comunicación durante las clases.</p>
+                            <script>document.write(generateRatingButtons('q1_1'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">2. Compromiso y Puntualidad en el Trabajo: Trabajo de forma responsable y puntual en el desarrollo y entrega de las diferentes actividades.</p>
+                            <script>document.write(generateRatingButtons('q1_2'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">3. Solidaridad: Manifiesto solidaridad con mis compañeros cuando requieren de mi apoyo.</p>
+                            <script>document.write(generateRatingButtons('q1_3'));</script>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CATEGORÍA 2: RESPONSABILIDAD -->
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-700 mb-4 border-b pb-2">2. Responsabilidad</h3>
+                    <div class="space-y-5" id="cat-responsabilidad">
+                        <div class="question-item">
+                            <p class="font-medium text-slate-700">1. Entrega Oportuna: Entrego oportunamente actividades, proyectos y demás evidencias, siguiendo todas las instrucciones del docente.</p>
+                            <script>document.write(generateRatingButtons('q2_1'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">2. Orden y Aprovechamiento del Tiempo: Trabajo ordenadamente en clase, de acuerdo con las orientaciones, y aprovecho el tiempo dentro y fuera de la clase.</p>
+                            <script>document.write(generateRatingButtons('q2_2'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">3. Preparación: Me preparo de forma adecuada y consciente para la evaluación acumulativa del área.</p>
+                            <script>document.write(generateRatingButtons('q2_3'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">4. Sala de Cómputo: Cumplo responsablemente con el reglamento de la sala de cómputo (uso autorizado de celular/audífonos, cuidado de los equipos, ingreso a sitios web autorizados, conservación del sitio asignado).</p>
+                            <script>document.write(generateRatingButtons('q2_4'));</script>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CATEGORÍA 3: PARTICIPACIÓN -->
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-700 mb-4 border-b pb-2">3. Participación</h3>
+                    <div class="space-y-5" id="cat-participacion">
+                        <div class="question-item">
+                            <p class="font-medium text-slate-700">1. Aportes: Hago aportes valiosos relacionados con el tema propuesto en las diferentes actividades.</p>
+                            <script>document.write(generateRatingButtons('q3_1'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">2. Actitud: Realizo las actividades con la mejor actitud.</p>
+                            <script>document.write(generateRatingButtons('q3_2'));</script>
+                        </div>
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">3. Atención a Instrucciones: Escucho atentamente las orientaciones, leo cuidadosamente las instrucciones e indago sobre el tema propuesto en cada guía o taller.</p>
+                            <script>document.write(generateRatingButtons('q3_3'));</script>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CATEGORÍA 4: PUNTUALIDAD -->
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-700 mb-4 border-b pb-2">4. Puntualidad</h3>
+                    <div class="space-y-5" id="cat-puntualidad">
+                        <div class="question-item">
+                            <p class="font-medium text-slate-700">1. Justificación: Presento excusas justificadas cuando tengo una dificultad para el cumplimiento con la entrega de trabajos.</p>
+                            <script>document.write(generateRatingButtons('q4_1'));</script>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- CATEGORÍA 5: COMPETENCIAS TECNOLÓGICAS (NUEVA) -->
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-700 mb-4 border-b pb-2">5. Competencias Tecnológicas y Pensamiento Computacional</h3>
+                    <div class="space-y-5" id="cat-tecnologicas">
+                        
+                        <div class="question-item">
+                            <p class="font-medium text-slate-700">1. Aplicación: Uso de forma creativa y eficiente las herramientas tecnológicas aprendidas (software, plataformas o lenguajes) para resolver problemas propuestos.</p>
+                            <script>document.write(generateRatingButtons('q5_1'));</script>
+                        </div>
+                        
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">2. Pensamiento Lógico: Soy capaz de descomponer problemas complejos en partes más sencillas y definir los pasos lógicos para solucionarlos (algoritmos).</p>
+                            <script>document.write(generateRatingButtons('q5_2'));</script>
+                        </div>
+                        
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">3. Investigación y Curación de Contenido: Busco, selecciono y utilizo información relevante y confiable de fuentes digitales para mis trabajos.</p>
+                            <script>document.write(generateRatingButtons('q5_3'));</script>
+                        </div>
+                        
+                        <div class="question-item border-t border-slate-200 pt-5">
+                            <p class="font-medium text-slate-700">4. Ciberseguridad: Tomo medidas básicas para proteger mi información personal y los equipos de cómputo (uso de contraseñas seguras, identificación de enlaces sospechosos).</p>
+                            <script>document.write(generateRatingButtons('q5_4'));</script>
+                        </div>
+                        
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="lg:col-span-1 lg:sticky lg:top-8 space-y-6">
+                
+                <!-- Contenedor a Capturar: Aquí se aplica el fondo y estilo para la captura de imagen -->
+                <div id="results-panel" class="capturable-container">
+
+                    <h2 class="text-xl font-semibold mb-4 text-indigo-800">Resultados en Vivo</h2>
+                    
+                    <div class="mb-6">
+                        <label for="student-name" class="block text-sm font-medium text-slate-700 mb-1">Nombre Completo del Estudiante</label>
+                        <input type="text" id="student-name" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500" placeholder="Escribe aquí tu nombre completo" required>
+                    </div>
+
+                    <p class="text-slate-600 text-sm mb-4">
+                        Tu nota promedio y el desglose por categoría se actualizan con cada respuesta.
+                    </p>
+                    
+                    <div id="error-message">
+                        ⚠️ **Autoevaluación incompleta.** Para descargar tu nota final, debes responder los 15 ítems.
+                    </div>
+
+                    <div class="w-full bg-slate-200 rounded-full h-2.5 mb-2">
+                        <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="progress-text" class="text-center text-sm text-slate-600 mb-6">0 de 15 respondidas</p>
+
+                    <div class="bg-indigo-700 text-white p-6 rounded-lg text-center shadow-lg">
+                        <p class="text-sm font-medium text-indigo-200 uppercase tracking-wider">NOTA ACTUAL (PROMEDIO DE RESPUESTAS)</p>
+                        <span id="nota-final" class="text-5xl font-bold tracking-tight">0.00</span>
+                    </div>
+
+                    <h3 class="text-lg font-semibold text-slate-700 mt-6 mb-4">Perfil de Desempeño por Categoría</h3>
+                    <div class="chart-container">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                    
+                </div>
+                <!-- FIN Contenedor a Capturar -->
+                
+                <!-- Botón de descarga fuera del contenedor capturable, ya que es una acción -->
+                <button onclick="downloadResults()" id="download-btn" disabled class="w-full py-3 px-4 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg shadow-md transition duration-300 disabled:opacity-50 disabled:cursor-not-allowed">
+                    ⬇️ Descargar Resultados (JPG)
+                </button>
+                <div id="download-error" style="display:none;" class="text-sm text-center text-red-600 bg-red-100 p-2 rounded-lg">
+                    ¡Completa la autoevaluación y escribe tu nombre antes de descargar!
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+    
+    <footer class="text-center py-6 mt-12 border-t border-slate-200">
+        <p class="text-sm text-slate-500">&copy; 2025 Autoevaluación Interactiva. Adaptado para Tecnología I.E. Josefina Muñoz González.</p>
+    </footer>
+
+    <script>
+        
+        const itemCategories = {
+            'q1_1': 'competencias', 'q1_2': 'competencias', 'q1_3': 'competencias',
+            'q2_1': 'responsabilidad', 'q2_2': 'responsabilidad', 'q2_3': 'responsabilidad', 'q2_4': 'responsabilidad',
+            'q3_1': 'participacion', 'q3_2': 'participacion', 'q3_3': 'participacion',
+            'q4_1': 'puntualidad',
+            'q5_1': 'tecnologicas', 'q5_2': 'tecnologicas', 'q5_3': 'tecnologicas', 'q5_4': 'tecnologicas'
+        };
+        
+        const categoryLabels = ['Competencias', 'Responsabilidad', 'Participación', 'Puntualidad', 'Tecnológicas'];
+        const totalItems = Object.keys(itemCategories).length;
+
+        const notaFinalEl = document.getElementById('nota-final');
+        const progressBarEl = document.getElementById('progress-bar');
+        const progressTextEl = document.getElementById('progress-text');
+        const errorMessageEl = document.getElementById('error-message');
+        const studentNameInput = document.getElementById('student-name');
+        const downloadBtn = document.getElementById('download-btn');
+        const downloadErrorEl = document.getElementById('download-error');
+        const resultsPanel = document.getElementById('results-panel');
+        
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        let radarChart;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: categoryLabels,
+                    datasets: [{
+                        label: 'Promedio por Categoría',
+                        data: [0, 0, 0, 0, 0],
+                        fill: true,
+                        backgroundColor: 'rgba(67, 56, 202, 0.2)',
+                        borderColor: 'rgb(67, 56, 202)',
+                        pointBackgroundColor: 'rgb(67, 56, 202)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgb(67, 56, 202)'
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    responsive: true,
+                    scales: {
+                        r: {
+                            min: 0,
+                            max: 5,
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1, 
+                                backdropColor: 'rgba(0,0,0,0)',
+                                color: '#475569'
+                            },
+                            grid: {
+                                color: '#e2e8f0'
+                            },
+                            angleLines: {
+                                color: '#e2e8f0'
+                            },
+                            pointLabels: {
+                                color: '#334155',
+                                font: {
+                                    size: 11,
+                                    weight: '500'
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.label}: ${context.raw.toFixed(2)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Escuchar cambios en el nombre del estudiante para habilitar/deshabilitar el botón de descarga
+            studentNameInput.addEventListener('input', checkDownloadReadiness);
+            calculateResults();
+        });
+
+        // Revisa si todos los ítems están respondidos y el nombre está ingresado
+        function checkDownloadReadiness(answeredItems) {
+            const isCompleted = answeredItems === totalItems;
+            const hasName = studentNameInput.value.trim().length > 0;
+            
+            if (isCompleted && hasName) {
+                downloadBtn.disabled = false;
+                errorMessageEl.style.display = 'none'; // Si se completó y se puso el nombre, quitamos el error
+            } else {
+                downloadBtn.disabled = true;
+                if(answeredItems === totalItems) {
+                     // Si está completo pero falta el nombre, no mostramos el error principal, solo el del botón de descarga si se pulsa
+                     errorMessageEl.style.display = 'none';
+                } else if (answeredItems > 0) {
+                     // Si hay progreso pero está incompleto, no mostramos el error principal
+                     errorMessageEl.style.display = 'none';
+                } else {
+                    // Si está en 0, no mostrar error principal
+                    errorMessageEl.style.display = 'none';
+                }
+            }
+        }
+
+        // Función global para que pueda ser llamada por el onchange de los radios
+        function calculateResults() {
+            let scores = { competencias: [], responsabilidad: [], participacion: [], puntualidad: [], tecnologicas: [] };
+            let totalSum = 0;
+            let answeredItems = 0;
+
+            Object.keys(itemCategories).forEach(itemName => {
+                const checkedRadio = document.querySelector(`input[name="${itemName}"]:checked`);
+                if (checkedRadio) {
+                    const value = parseFloat(checkedRadio.value); 
+                    const category = itemCategories[itemName];
+                    scores[category].push(value);
+                    totalSum += value;
+                    answeredItems++;
+                }
+            });
+            
+            // Lógica de cálculo en progreso (siempre se calcula si hay al menos una respuesta)
+            
+            let categoryAverages = { competencias: 0, responsabilidad: 0, participacion: 0, puntualidad: 0, tecnologicas: 0 };
+            let radarData = [];
+            
+            for (const category in scores) {
+                if (scores[category].length > 0) {
+                    const catSum = scores[category].reduce((a, b) => a + b, 0);
+                    categoryAverages[category] = catSum / scores[category].length;
+                }
+                radarData.push(parseFloat(categoryAverages[category].toFixed(2)));
+            }
+            
+            const liveAverage = answeredItems === 0 ? 0.00 : (totalSum / answeredItems);
+            
+            notaFinalEl.textContent = liveAverage.toFixed(2);
+            
+            if (radarChart) {
+                radarChart.data.datasets[0].data = radarData;
+                radarChart.update();
+            }
+
+            // Actualizar el progreso visible siempre
+            const progress = (answeredItems / totalItems) * 100;
+            progressBarEl.style.width = progress + '%';
+            progressTextEl.textContent = `${answeredItems} de ${totalItems} respondidas`;
+
+            // Mostrar el mensaje de error si está incompleto SOLO cuando se intenta descargar
+            if (answeredItems < totalItems) {
+                errorMessageEl.style.display = 'none'; 
+            } else {
+                errorMessageEl.style.display = 'none'; 
+            }
+
+            // Chequear si se puede descargar
+            checkDownloadReadiness(answeredItems);
+        }
+
+        // Función de descarga de resultados
+        function downloadResults() {
+            const studentName = studentNameInput.value.trim();
+            const answeredItems = document.querySelectorAll('input[type="radio"]:checked').length;
+            
+            if (answeredItems < totalItems || studentName.length === 0) {
+                downloadErrorEl.style.display = 'block';
+                // Si falta el nombre, enfocamos el campo. Si faltan respuestas, enfocamos el panel
+                if (studentName.length === 0) {
+                    studentNameInput.focus();
+                } else {
+                    // Scroll al inicio del cuestionario para indicar dónde falta
+                    document.getElementById('cat-competencias').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                return;
+            }
+
+            downloadErrorEl.style.display = 'none';
+            
+            // html2canvas captura el elemento con id="results-panel"
+            html2canvas(resultsPanel, {
+                scale: 2, // Aumentar la escala para mejor calidad de imagen
+                useCORS: true,
+                allowTaint: true,
+                backgroundColor: '#f8fafc', // Usar el color de fondo del body
+            }).then(canvas => {
+                // Generar el nombre del archivo
+                const safeName = studentName.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+                const fileName = `autoevaluacion_${safeName}_2025.jpg`;
+                
+                // Convertir el canvas a Blob JPG
+                canvas.toBlob(function(blob) {
+                    // Crea un enlace de descarga
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = fileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                }, 'image/jpeg', 0.9); // El 0.9 es la calidad JPEG
+            });
+        }
+    </script>
+</body>
+</html>
